@@ -1,0 +1,73 @@
+import tkinter as tk
+from tkinter import filedialog, messagebox
+import PyPDF2
+import requests
+import re
+
+def ler_pdf(caminho_pdf):
+    leitor = PyPDF2.PdfReader(caminho_pdf)
+    texto = ""
+    for pagina in leitor.pages:
+        texto += pagina.extract_text() + "\n"
+    return texto
+
+def extrair_datas(texto):
+    return re.findall(r"\b\d{2}/\d{2}/\d{4}\b", texto)
+
+def buscar_feriados(ano):
+    url = f"https://date.nager.at/api/v3/PublicHolidays/{ano}/BR"
+    resposta = requests.get(url)
+    return resposta.json()
+
+def verificar_feriados(datas, feriados):
+    lista = []
+    feriados_api = {f["date"]: f["localName"] for f in feriados}
+
+    for data in datas:
+        d, m, a = data.split("/")
+        formato_api = f"{a}-{m}-{d}"
+        if formato_api in feriados_api:
+            lista.append(f"{data} - {feriados_api[formato_api]}")
+
+    return lista
+
+def escolher_pdf():
+    caminho = filedialog.askopenfilename(
+        title="Selecione um PDF",
+        filetypes=[("PDF Files", "*.pdf")]
+    )
+
+    if not caminho:
+        return
+
+    texto = ler_pdf(caminho)
+    datas = extrair_datas(texto)
+
+    if not datas:
+        messagebox.showwarning("Aviso", "Nenhuma data encontrada no PDF.")
+        return
+
+    ano = datas[0].split("/")[2]
+    feriados = buscar_feriados(ano)
+
+    global resultados
+    resultados = verificar_feriados(datas, feriados)
+
+    messagebox.showinfo("Processado", "PDF processado! Clique em 'Mostrar Feriados'.")
+
+def main():
+    global resultados
+    resultados = []
+
+    root = tk.Tk()
+    root.title("Verificador de Feriados")
+    root.geometry("300x200")
+    root.resizable(False, False)
+
+    btn = tk.Button(root, text="Selecionar PDF", command=escolher_pdf)
+    btn.pack(pady=20)
+
+    root.mainloop()
+
+if __name__ == "__main__":
+    main()
